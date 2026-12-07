@@ -1,7 +1,7 @@
 /* sw.js — service worker: precache the app shell, serve everything offline.
  * Module .db files are not precached (too large); they are cached on demand by bridge.js
  * into 'mybible-mods-v1' and served from there here. */
-var SHELL = 'mybible-shell-v4';
+var SHELL = 'mybible-shell-v5';
 var SHELL_FILES = [
   'index.html', 'app.css', 'app.js', 'books.js', 'morph.js',
   'bridge-core.js', 'bridge.js', 'boot.js',
