@@ -334,7 +334,7 @@
       const more = document.createElement('div');
       more.className = 'btn-row';
       more.innerHTML = `<button class="btn find">Find ${esc(k)} in the Bible</button>`;
-      $('.find', more).onclick = () => { closeAllSheets(); setTab('search'); runSearch(k, 'all', true); };
+      $('.find', more).onclick = () => { closeAllSheets(); setTab('search'); runSearch(k, 'all', 'all'); };
       body.appendChild(more);
     } else body.innerHTML = `<div class="empty">No dictionary entry for ${esc(k)}.<br>Add a Strong's dictionary under More → My modules.</div>`;
     openSheet(k + (used ? ' · ' + abbr(used) : ''), body);
@@ -517,19 +517,25 @@
 
   // ------------------------------------------------------------------- search
   let lastSearch = null;
+  const SEARCH_ALL = '__all__';
+  // Bibles excluded from "All versions" text search (original-language / word-study tools).
+  const CROSS_SKIP = ['septuagint', 'interlinear'];
   function renderSearch() {
     const bibles = byType('bible');
     content.innerHTML = `<div class="page-title">Search</div>
-      <div class="field"><input type="search" id="q" placeholder="Words, a phrase in quotes, or H7225" enterkeyhint="search"><button class="btn primary" id="go">Search</button></div>
-      <div class="field"><select id="sv">${bibles.map(m => `<option value="${esc(m.id)}" ${m.id === S.bible ? 'selected' : ''}>${esc(m.abbr)}</option>`).join('')}</select>
+      <div class="field"><input type="search" id="q" placeholder="Words, a phrase, or H7225" enterkeyhint="search"><button class="btn primary" id="go">Search</button></div>
+      <div class="field"><select id="sv"><option value="${SEARCH_ALL}">All versions</option>${bibles.map(m => `<option value="${esc(m.id)}" ${m.id === S.bible ? 'selected' : ''}>${esc(m.abbr)}</option>`).join('')}</select>
       <select id="ss"><option value="all">Whole Bible</option><option value="ot">Old Testament</option><option value="nt">New Testament</option><option value="book">${esc(Books.name(S.b))}</option></select></div>
-      <label class="chk small"><input type="checkbox" id="sw" checked> Whole words only</label>
+      <div class="field"><select id="sm"><option value="any">Any of these words</option><option value="all">All of these words</option><option value="phrase">Exact phrase</option></select></div>
+      <p class="muted small" style="margin:-2px 2px 10px">Don't remember the exact King James wording? Keep it on <b>Any of these words</b> and choose <b>All versions</b> — it matches related word forms and finds the verse across your other translations.</p>
       <div id="sres"></div>`;
-    const go = () => runSearch($('#q').value, $('#ss').value, $('#sw').checked, $('#sv').value);
+    const go = () => runSearch($('#q').value, $('#ss').value, $('#sm').value, $('#sv').value);
     $('#go').onclick = go;
     $('#q').onkeydown = e => { if (e.key === 'Enter') { e.target.blur(); go(); } };
     if (lastSearch) {
-      $('#q').value = lastSearch.q; $('#ss').value = lastSearch.scope; $('#sw').checked = lastSearch.whole;
+      $('#q').value = lastSearch.q; $('#ss').value = lastSearch.scope;
+      if (lastSearch.mode) $('#sm').value = lastSearch.mode;
+      if (lastSearch.bible) $('#sv').value = lastSearch.bible;
       drawResults(lastSearch);
     } else if (S.searchHist.length) {
       $('#sres').innerHTML = `<div class="testament">Recent</div><div class="chips" style="flex-wrap:wrap">${S.searchHist.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
@@ -537,21 +543,53 @@
     }
   }
 
-  function runSearch(q, scope, whole, bible) {
+  function runSearch(q, scope, mode, bible) {
     q = (q || '').trim();
     if (!q) return;
+    mode = mode || 'any';
     bible = bible || S.bible;
     if ($('#q')) $('#q').value = q;
     const sc = scope === 'book' ? 'book:' + S.b : scope;
-    const res = B('search', bible, q, sc, !!whole, 500) || { total: 0, results: [] };
     S.searchHist = [q, ...S.searchHist.filter(x => x !== q)].slice(0, 12); save();
-    lastSearch = { q, scope, whole, bible, res };
+    const web = !!window.MyBible;
+    const one = (id, lim) => (web ? B('search', id, q, sc, false, lim, mode) : B('search', id, q, sc, mode !== 'phrase', lim)) || { total: 0, results: [] };
+
+    if (bible === SEARCH_ALL) {
+      const ids = byType('bible').map(m => m.id).filter(id => CROSS_SKIP.indexOf(id) < 0);
+      const run = () => { lastSearch = { q, scope, mode, bible, all: true, arr: searchAllVersions(ids, one) }; drawResults(lastSearch); };
+      const box = $('#sres');
+      if (web && window.MyBible.ensure) { if (box) box.innerHTML = '<p class="muted small">Searching all versions…</p>'; window.MyBible.ensure(ids).then(run, run); }
+      else run();
+      return;
+    }
+    lastSearch = { q, scope, mode, bible, res: one(bible, 500) };
     drawResults(lastSearch);
+  }
+
+  // Cross-version search: run the query against each version, merge by verse reference,
+  // and rank verses that matched in more versions first. Snippet prefers the reading version.
+  function searchAllVersions(ids, one) {
+    const map = new Map();
+    ids.forEach(id => {
+      (one(id, 200).results || []).forEach(([b, c, v, h]) => {
+        const k = b + '.' + c + '.' + v;
+        let e = map.get(k);
+        if (!e) { e = { b, c, v, hits: {} }; map.set(k, e); }
+        e.hits[id] = h;
+      });
+    });
+    const arr = [...map.values()].map(e => {
+      const vers = Object.keys(e.hits);
+      const snipId = e.hits[S.bible] ? S.bible : vers[0];
+      return { b: e.b, c: e.c, v: e.v, h: e.hits[snipId], vers };
+    });
+    arr.sort((a, b) => b.vers.length - a.vers.length || a.b - b.b || a.c - b.c || a.v - b.v);
+    return arr;
   }
 
   function drawResults(ls) {
     const box = $('#sres'); if (!box) return;
-    const { res, q } = ls;
+    const q = ls.q;
     const strong = /^[HG]\d+$/i.test(q);
     const words = strong ? [] : (q.match(/"[^"]+"|\S+/g) || []).map(w => w.replace(/"/g, '').toLowerCase()).filter(Boolean);
     const mark = html => {
@@ -567,8 +605,16 @@
       });
       return d.innerHTML;
     };
-    box.innerHTML = `<p class="muted small">${res.total} verse${res.total === 1 ? '' : 's'} found${res.total > res.results.length ? ' — showing the first ' + res.results.length : ''} in ${esc(abbr(ls.bible))}</p>` +
-      res.results.map(([b, c, v, h]) => `<div class="result" data-r="${b}.${c}.${v}"><div class="rr">${esc(Books.refText(b, c, v))}</div><div class="scripture small">${mark(h)}</div></div>`).join('');
+    if (ls.all) {
+      const arr = ls.arr || [];
+      const shown = arr.slice(0, 500);
+      box.innerHTML = `<p class="muted small">${arr.length} verse${arr.length === 1 ? '' : 's'} found across all versions${arr.length > shown.length ? ' — showing the first ' + shown.length : ''}</p>` +
+        shown.map(it => `<div class="result" data-r="${it.b}.${it.c}.${it.v}"><div class="rr">${esc(Books.refText(it.b, it.c, it.v))} <span class="muted small">· ${it.vers.map(v => esc(abbr(v))).join(', ')}</span></div><div class="scripture small">${mark(it.h)}</div></div>`).join('');
+    } else {
+      const res = ls.res || { total: 0, results: [] };
+      box.innerHTML = `<p class="muted small">${res.total} verse${res.total === 1 ? '' : 's'} found${res.total > res.results.length ? ' — showing the first ' + res.results.length : ''} in ${esc(abbr(ls.bible))}</p>` +
+        res.results.map(([b, c, v, h]) => `<div class="result" data-r="${b}.${c}.${v}"><div class="rr">${esc(Books.refText(b, c, v))}</div><div class="scripture small">${mark(h)}</div></div>`).join('');
+    }
     box.onclick = e => { if (e.target.closest('sup.s')) return; const r = e.target.closest('[data-r]'); if (r) { const [b, c, v] = r.dataset.r.split('.').map(Number); goTo(b, c, v); } };
   }
 

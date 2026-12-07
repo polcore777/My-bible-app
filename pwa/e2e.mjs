@@ -75,11 +75,23 @@ try {
   check('Ukrainian peek shows Ohienko (Cyrillic)', cyr(peekTxt), 'no Cyrillic in peek');
   await page.evaluate(() => window.onBack && window.onBack());
 
-  // Search.
-  await page.evaluate(() => { window.App.setTab('search'); window.App.runSearch('faith', 'nt', false, 'kjv'); });
-  await page.waitForFunction(() => /result|match|found|\d/.test(document.querySelector('#content')?.textContent || '') && document.querySelectorAll('#content .result, #content [data-r]').length > 0, { timeout: 10000 });
-  const nRes = await page.$$eval('#content .result, #content [data-r]', e => e.length);
-  check('search "faith" (NT) returns results', nRes > 0, `results=${nRes}`);
+  // Search (single version, new signature: q, scope, mode, bible).
+  await page.evaluate(() => { window.App.setTab('search'); window.App.runSearch('faith', 'nt', 'any', 'kjv'); });
+  await page.waitForFunction(() => document.querySelectorAll('#content [data-r]').length > 0, { timeout: 10000 });
+  const nRes = await page.$$eval('#content [data-r]', e => e.length);
+  check('search "faith" (NT, any) returns results', nRes > 0, `results=${nRes}`);
+
+  // Stemming: a modern form finds the archaic KJV form (believes -> believeth/believed).
+  await page.evaluate(() => window.App.runSearch('believes', 'all', 'any', 'kjv'));
+  await page.waitForFunction(() => document.querySelectorAll('#content [data-r]').length > 0, { timeout: 10000 });
+  const stemN = await page.$$eval('#content [data-r]', e => e.length);
+  check('stemmed "believes" finds KJV verses', stemN > 0, `results=${stemN}`);
+
+  // Cross-version: "crushed" (modern wording) found across versions, incl. Isaiah 53:5.
+  await page.evaluate(() => window.App.runSearch('crushed', 'all', 'any', '__all__'));
+  await page.waitForFunction(() => [...document.querySelectorAll('#content [data-r]')].some(e => e.dataset.r === '23.53.5'), { timeout: 40000 }).catch(() => {});
+  const crossHit = await page.$$eval('#content [data-r]', els => els.some(e => e.dataset.r === '23.53.5'));
+  check('All-versions search finds Isaiah 53:5 for "crushed"', crossHit, 'Isa 53:5 not in cross-version results');
 
   // On-demand load of a non-core module: switch to Septuagint at Genesis 1 (tests async fetch+open+rerender).
   await page.evaluate(() => window.App.goTo(1, 1, 1));

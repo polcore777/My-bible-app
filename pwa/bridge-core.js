@@ -27,6 +27,18 @@
   }
   function likeEsc(t) { return t.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_'); }
 
+  // Light stemmer: strip a common English suffix so a typed word form (loves, crushed,
+  // believeth) matches related forms in the text (love, crush, believe). Conservative —
+  // only strips when the remaining stem is at least 3 characters.
+  function stemWord(t) {
+    var suf = ['edst', 'ing', 'eth', 'est', 'ed', 'es', 'en', 's'];
+    for (var i = 0; i < suf.length; i++) {
+      var s = suf[i];
+      if (t.length - s.length >= 3 && t.slice(-s.length) === s) return t.slice(0, -s.length);
+    }
+    return t;
+  }
+
   function makeBridge(env) {
     var M = {};
 
@@ -57,32 +69,77 @@
     };
 
     M.search = function (a) {
-      var id = a[0], q = a[1], scope = a[2], whole = a[3], limit = a[4];
+      var id = a[0], q = (a[1] == null ? '' : a[1]), scope = a[2], whole = a[3], limit = a[4], mode = a[5];
       var d = env.modHandle(id);
-      if (!d || !(q || '').trim()) return { total: 0, results: [] };
-      var where = [], args = [];
+      if (!d || !String(q).trim()) return { total: 0, results: [] };
+      var lim = Math.max(1, Math.min(limit, 2000));
+      function scopeClause() {
+        var w = '', ar = [];
+        if (scope === 'ot') w = ' AND book<=39';
+        else if (scope === 'nt') w = ' AND book>=40';
+        else if (scope && scope.indexOf('book:') === 0) { w = ' AND book=?'; ar.push(parseInt(scope.slice(5), 10)); }
+        return { w: w, ar: ar };
+      }
+      function finish(total, rows) { return { total: total, results: rows.map(function (r) { return [r[0], r[1], r[2], r[3]]; }) }; }
+
+      // Strong's number — exact match, regardless of mode
       var sk = strongKey(q);
       if (sk) {
-        where.push('html LIKE ?'); args.push('%>' + sk + '<%');
-      } else {
-        var toks = (q.match(/"[^"]+"|\S+/g) || []);
-        for (var i = 0; i < toks.length; i++) {
-          var t = toks[i].replace(/^"|"$/g, '').toLowerCase().replace(/[\W_]+/g, ' ').trim();
-          if (!t) continue;
-          var like = likeEsc(t);
-          if (whole) { where.push("(' '||plain||' ') LIKE ? ESCAPE '\\'"); args.push('% ' + like + ' %'); }
-          else { where.push("plain LIKE ? ESCAPE '\\'"); args.push('%' + like + '%'); }
-        }
-        if (!where.length) return { total: 0, results: [] };
+        var scS = scopeClause();
+        var wS = 'html LIKE ?' + scS.w, aS = ['%>' + sk + '<%'].concat(scS.ar);
+        var tS = env.q(d, 'SELECT COUNT(*) FROM verses WHERE ' + wS, aS)[0][0];
+        var rS = env.q(d, 'SELECT book,chapter,verse,html FROM verses WHERE ' + wS + ' ORDER BY book,chapter,verse LIMIT ?', aS.concat([lim]));
+        return finish(tS, rS);
       }
-      var w = where.join(' AND ');
-      if (scope === 'ot') w += ' AND book<=39';
-      else if (scope === 'nt') w += ' AND book>=40';
-      else if (scope && scope.indexOf('book:') === 0) { w += ' AND book=?'; args.push(parseInt(scope.slice(5), 10)); }
-      var total = env.q(d, 'SELECT COUNT(*) FROM verses WHERE ' + w, args)[0][0];
-      var lim = Math.max(1, Math.min(limit, 2000));
-      var rows = env.q(d, 'SELECT book,chapter,verse,html FROM verses WHERE ' + w + ' ORDER BY book,chapter,verse LIMIT ?', args.concat([lim]));
-      return { total: total, results: rows.map(function (r) { return [r[0], r[1], r[2], r[3]]; }) };
+
+      // Smart engine — the web UI passes an explicit mode: 'any' | 'all' | 'phrase'
+      if (mode === 'any' || mode === 'all' || mode === 'phrase') {
+        var sc = scopeClause();
+        if (mode === 'phrase') {
+          var phrase = String(q).toLowerCase().replace(/[\W_]+/g, ' ').trim();
+          if (!phrase) return { total: 0, results: [] };
+          var wP = "plain LIKE ? ESCAPE '\\'" + sc.w, aP = ['%' + likeEsc(phrase) + '%'].concat(sc.ar);
+          var tP = env.q(d, 'SELECT COUNT(*) FROM verses WHERE ' + wP, aP)[0][0];
+          var rP = env.q(d, 'SELECT book,chapter,verse,html FROM verses WHERE ' + wP + ' ORDER BY book,chapter,verse LIMIT ?', aP.concat([lim]));
+          return finish(tP, rP);
+        }
+        var toks = (String(q).toLowerCase().match(/[a-z0-9']+/g) || []).filter(function (t) { return t.length >= 2; });
+        var stems = [];
+        toks.forEach(function (t) { var s = stemWord(t); if (stems.indexOf(s) < 0) stems.push(s); });
+        if (!stems.length) return { total: 0, results: [] };
+        var conds = stems.map(function () { return "plain LIKE ? ESCAPE '\\'"; });
+        var cargs = stems.map(function (s) { return '%' + likeEsc(s) + '%'; });
+        if (mode === 'all') {
+          var wA = '(' + conds.join(' AND ') + ')' + sc.w, aA = cargs.concat(sc.ar);
+          var tA = env.q(d, 'SELECT COUNT(*) FROM verses WHERE ' + wA, aA)[0][0];
+          var rA = env.q(d, 'SELECT book,chapter,verse,html FROM verses WHERE ' + wA + ' ORDER BY book,chapter,verse LIMIT ?', aA.concat([lim]));
+          return finish(tA, rA);
+        }
+        // 'any' — match verses containing ANY stem, ranked by how many distinct stems matched
+        var sumExpr = conds.map(function (c) { return '(' + c + ')'; }).join('+');
+        var base = 'SELECT book,chapter,verse,html,(' + sumExpr + ') AS score FROM verses WHERE 1=1' + sc.w;
+        var bargs = cargs.concat(sc.ar);
+        var tN = env.q(d, 'SELECT COUNT(*) FROM (' + base + ') WHERE score>0', bargs)[0][0];
+        var rN = env.q(d, 'SELECT book,chapter,verse,html FROM (' + base + ') WHERE score>0 ORDER BY score DESC,book,chapter,verse LIMIT ?', bargs.concat([lim]));
+        return finish(tN, rN);
+      }
+
+      // Legacy path (no mode) — original behavior, preserved for compatibility
+      var where = [], args = [];
+      var toks2 = (String(q).match(/"[^"]+"|\S+/g) || []);
+      for (var i = 0; i < toks2.length; i++) {
+        var t2 = toks2[i].replace(/^"|"$/g, '').toLowerCase().replace(/[\W_]+/g, ' ').trim();
+        if (!t2) continue;
+        var like = likeEsc(t2);
+        if (whole) { where.push("(' '||plain||' ') LIKE ? ESCAPE '\\'"); args.push('% ' + like + ' %'); }
+        else { where.push("plain LIKE ? ESCAPE '\\'"); args.push('%' + like + '%'); }
+      }
+      if (!where.length) return { total: 0, results: [] };
+      var scL = scopeClause();
+      var wL = where.join(' AND ') + scL.w; args = args.concat(scL.ar);
+      var tL = env.q(d, 'SELECT COUNT(*) FROM verses WHERE ' + wL, args)[0][0];
+      var rL = env.q(d, 'SELECT book,chapter,verse,html FROM verses WHERE ' + wL + ' ORDER BY book,chapter,verse LIMIT ?', args.concat([lim]));
+      return finish(tL, rL);
     };
 
     M.comments = function (a) {
