@@ -525,7 +525,7 @@
     content.innerHTML = `<div class="page-title">Search</div>
       <div class="field"><input type="search" id="q" placeholder="Words, a phrase, or H7225" enterkeyhint="search"><button class="btn primary" id="go">Search</button></div>
       <div class="field"><select id="sv"><option value="${SEARCH_ALL}">All versions</option>${bibles.map(m => `<option value="${esc(m.id)}" ${m.id === S.bible ? 'selected' : ''}>${esc(m.abbr)}</option>`).join('')}</select>
-      <select id="ss"><option value="all">Whole Bible</option><option value="ot">Old Testament</option><option value="nt">New Testament</option><option value="book">${esc(Books.name(S.b))}</option></select></div>
+      <select id="ss"><option value="all">Whole Bible</option><option value="ot">Old Testament</option><option value="nt">New Testament</option><option value="book:${S.b}">This book (${esc(Books.name(S.b))})</option><optgroup label="Old Testament">${Books.list.filter(b => b.n <= 39).map(b => `<option value="book:${b.n}">${esc(b.name)}</option>`).join('')}</optgroup><optgroup label="New Testament">${Books.list.filter(b => b.n >= 40).map(b => `<option value="book:${b.n}">${esc(b.name)}</option>`).join('')}</optgroup></select></div>
       <div class="field"><select id="sm"><option value="any">Any of these words</option><option value="all">All of these words</option><option value="phrase">Exact phrase</option></select></div>
       <p class="muted small" style="margin:-2px 2px 10px">Don't remember the exact King James wording? Keep it on <b>Any of these words</b> and choose <b>All versions</b> — it matches related word forms and finds the verse across your other translations.</p>
       <div id="sres"></div>`;

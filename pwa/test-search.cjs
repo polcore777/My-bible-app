@@ -55,5 +55,13 @@ ok('Strong\'s G2316 still works under a mode', g.total > 0, 'total=' + g.total);
 const legacy = bridge.call('search', ['kjv', 'faith', 'all', false, 500]);
 ok('legacy (no mode) still returns results', legacy.total > 0, 'total=' + legacy.total);
 
+// 9. Single-book filter: scope book:45 (Romans) returns only Romans
+const rom = S('kjv', 'faith', 'book:45', 'any');
+ok('book filter (Romans only) returns only book 45', rom.total > 0 && rom.results.every(r => r[0] === 45), `total=${rom.total}`);
+
+// 10. Book filter composes with phrase mode
+const romPhrase = S('kjv', 'the just shall live', 'book:45', 'phrase');
+ok('book filter + phrase finds Romans 1:17', romPhrase.results.some(r => r[0] === 45 && r[1] === 1 && r[2] === 17), 'not found');
+
 console.log(`\n  RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
