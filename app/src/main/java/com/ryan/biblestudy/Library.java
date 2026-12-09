@@ -157,44 +157,117 @@ public final class Library {
         }
     }
 
-    public String search(String id, String query, String scope, boolean whole, int limit) throws JSONException {
+    private static final String[] STEM_SUF = {"edst", "ing", "eth", "est", "ed", "es", "en", "s"};
+    private static String stemWord(String t) {
+        for (String s : STEM_SUF) if (t.length() - s.length() >= 3 && t.endsWith(s)) return t.substring(0, t.length() - s.length());
+        return t;
+    }
+    private static String likeEsc(String t) { return t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"); }
+    private static String scopeClause(String scope) {
+        if ("ot".equals(scope)) return " AND book<=39";
+        if ("nt".equals(scope)) return " AND book>=40";
+        if (scope != null && scope.startsWith("book:")) return " AND book=?";
+        return "";
+    }
+    private static String scopeArg(String scope) { return (scope != null && scope.startsWith("book:")) ? scope.substring(5) : null; }
+
+    private String finishSearch(SQLiteDatabase d, JSONObject out, JSONArray res, String where, List<String> a, int lim) throws JSONException {
+        String[] argv = a.toArray(new String[0]);
+        try (Cursor cur = d.rawQuery("SELECT COUNT(*) FROM verses WHERE " + where, argv)) {
+            if (cur.moveToFirst()) out.put("total", cur.getInt(0));
+        }
+        try (Cursor cur = d.rawQuery("SELECT book, chapter, verse, html FROM verses WHERE " + where + " ORDER BY book, chapter, verse LIMIT " + lim, argv)) {
+            while (cur.moveToNext())
+                res.put(new JSONArray().put(cur.getInt(0)).put(cur.getInt(1)).put(cur.getInt(2)).put(cur.getString(3)));
+        }
+        return out.toString();
+    }
+
+    public String search(String id, String query, String scope, boolean whole, int limit, String mode) throws JSONException {
         JSONObject out = new JSONObject();
         JSONArray res = new JSONArray();
         out.put("total", 0);
         out.put("results", res);
         SQLiteDatabase d = db(id);
         if (d == null || query == null || query.trim().isEmpty()) return out.toString();
-        StringBuilder where = new StringBuilder();
-        List<String> a = new ArrayList<>();
         String q = query.trim();
+        int lim = Math.max(1, Math.min(limit, 2000));
+        String scW = scopeClause(scope);
+        String scA = scopeArg(scope);
+
+        // Strong's number — exact match, regardless of mode
         String strong = Html.strongKey(q);
         if (strong != null) {
-            where.append("html LIKE ?");
+            List<String> a = new ArrayList<>();
             a.add("%>" + strong + "<%");
-        } else {
-            Matcher m = Pattern.compile("\"([^\"]+)\"|(\\S+)").matcher(q);
-            while (m.find()) {
-                String tok = Html.toPlain(Html.escape(m.group(1) != null ? m.group(1) : m.group(2)));
-                if (tok.isEmpty()) continue;
-                if (where.length() > 0) where.append(" AND ");
-                String like = tok.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-                if (whole) { where.append("(' ' || plain || ' ') LIKE ? ESCAPE '\\'"); a.add("% " + like + " %"); }
-                else { where.append("plain LIKE ? ESCAPE '\\'"); a.add("%" + like + "%"); }
+            String where = "html LIKE ?" + scW;
+            if (scA != null) a.add(scA);
+            return finishSearch(d, out, res, where, a, lim);
+        }
+
+        // Smart engine: 'any' | 'all' | 'phrase'
+        if ("any".equals(mode) || "all".equals(mode) || "phrase".equals(mode)) {
+            if ("phrase".equals(mode)) {
+                String phrase = q.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+                if (phrase.isEmpty()) return out.toString();
+                List<String> a = new ArrayList<>();
+                a.add("%" + likeEsc(phrase) + "%");
+                String where = "plain LIKE ? ESCAPE '\\'" + scW;
+                if (scA != null) a.add(scA);
+                return finishSearch(d, out, res, where, a, lim);
             }
-            if (where.length() == 0) return out.toString();
+            Matcher m = Pattern.compile("[\\p{L}\\p{N}']+").matcher(q.toLowerCase(Locale.ROOT));
+            List<String> stems = new ArrayList<>();
+            while (m.find()) { String t = m.group(); if (t.length() < 2) continue; String s = stemWord(t); if (!stems.contains(s)) stems.add(s); }
+            if (stems.isEmpty()) return out.toString();
+            List<String> likeArgs = new ArrayList<>();
+            List<String> conds = new ArrayList<>();
+            for (String s : stems) { conds.add("plain LIKE ? ESCAPE '\\'"); likeArgs.add("%" + likeEsc(s) + "%"); }
+            if ("all".equals(mode)) {
+                List<String> a = new ArrayList<>(likeArgs);
+                String where = "(" + join(conds, " AND ") + ")" + scW;
+                if (scA != null) a.add(scA);
+                return finishSearch(d, out, res, where, a, lim);
+            }
+            // 'any' — OR, ranked by number of distinct stems matched
+            StringBuilder sum = new StringBuilder();
+            for (int i = 0; i < conds.size(); i++) { if (i > 0) sum.append("+"); sum.append("(").append(conds.get(i)).append(")"); }
+            String base = "SELECT book,chapter,verse,html,(" + sum + ") AS score FROM verses WHERE 1=1" + scW;
+            List<String> a = new ArrayList<>(likeArgs);
+            if (scA != null) a.add(scA);
+            String[] argv = a.toArray(new String[0]);
+            try (Cursor cur = d.rawQuery("SELECT COUNT(*) FROM (" + base + ") WHERE score>0", argv)) {
+                if (cur.moveToFirst()) out.put("total", cur.getInt(0));
+            }
+            try (Cursor cur = d.rawQuery("SELECT book,chapter,verse,html FROM (" + base + ") WHERE score>0 ORDER BY score DESC,book,chapter,verse LIMIT " + lim, argv)) {
+                while (cur.moveToNext())
+                    res.put(new JSONArray().put(cur.getInt(0)).put(cur.getInt(1)).put(cur.getInt(2)).put(cur.getString(3)));
+            }
+            return out.toString();
         }
-        if ("ot".equals(scope)) where.append(" AND book<=39");
-        else if ("nt".equals(scope)) where.append(" AND book>=40");
-        else if (scope != null && scope.startsWith("book:")) { where.append(" AND book=?"); a.add(scope.substring(5)); }
-        String[] argv = a.toArray(new String[0]);
-        try (Cursor cur = d.rawQuery("SELECT COUNT(*) FROM verses WHERE " + where, argv)) {
-            if (cur.moveToFirst()) out.put("total", cur.getInt(0));
+
+        // Legacy path (no mode) — original behavior
+        StringBuilder where = new StringBuilder();
+        List<String> a = new ArrayList<>();
+        Matcher m = Pattern.compile("\"([^\"]+)\"|(\\S+)").matcher(q);
+        while (m.find()) {
+            String tok = Html.toPlain(Html.escape(m.group(1) != null ? m.group(1) : m.group(2)));
+            if (tok.isEmpty()) continue;
+            if (where.length() > 0) where.append(" AND ");
+            String like = likeEsc(tok);
+            if (whole) { where.append("(' ' || plain || ' ') LIKE ? ESCAPE '\\'"); a.add("% " + like + " %"); }
+            else { where.append("plain LIKE ? ESCAPE '\\'"); a.add("%" + like + "%"); }
         }
-        try (Cursor cur = d.rawQuery("SELECT book, chapter, verse, html FROM verses WHERE " + where + " ORDER BY book, chapter, verse LIMIT " + Math.max(1, Math.min(limit, 2000)), argv)) {
-            while (cur.moveToNext())
-                res.put(new JSONArray().put(cur.getInt(0)).put(cur.getInt(1)).put(cur.getInt(2)).put(cur.getString(3)));
-        }
-        return out.toString();
+        if (where.length() == 0) return out.toString();
+        where.append(scW);
+        if (scA != null) a.add(scA);
+        return finishSearch(d, out, res, where.toString(), a, lim);
+    }
+
+    private static String join(List<String> parts, String sep) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.size(); i++) { if (i > 0) sb.append(sep); sb.append(parts.get(i)); }
+        return sb.toString();
     }
 
     // ------------------------------------------------------------- commentary

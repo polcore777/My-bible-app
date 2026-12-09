@@ -552,7 +552,7 @@
     const sc = scope === 'book' ? 'book:' + S.b : scope;
     S.searchHist = [q, ...S.searchHist.filter(x => x !== q)].slice(0, 12); save();
     const web = !!window.MyBible;
-    const one = (id, lim) => (web ? B('search', id, q, sc, false, lim, mode) : B('search', id, q, sc, mode !== 'phrase', lim)) || { total: 0, results: [] };
+    const one = (id, lim) => B('search', id, q, sc, false, lim, mode) || { total: 0, results: [] };
 
     if (bible === SEARCH_ALL) {
       const ids = byType('bible').map(m => m.id).filter(id => CROSS_SKIP.indexOf(id) < 0);

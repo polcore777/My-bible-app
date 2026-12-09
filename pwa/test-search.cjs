@@ -63,5 +63,11 @@ ok('book filter (Romans only) returns only book 45', rom.total > 0 && rom.result
 const romPhrase = S('kjv', 'the just shall live', 'book:45', 'phrase');
 ok('book filter + phrase finds Romans 1:17', romPhrase.results.some(r => r[0] === 45 && r[1] === 1 && r[2] === 17), 'not found');
 
+// 11. Unicode: Ukrainian search in Ohienko (any + phrase), case-insensitive via lowercasing
+const ukrAny = S('ohienko', 'Бог', 'all', 'any');
+ok('Ukrainian "Бог" (Ohienko, any) returns results', ukrAny.total > 0, 'total=' + ukrAny.total);
+const ukrPhrase = S('ohienko', 'так бо Бог полюбив світ', 'all', 'phrase');
+ok('Ukrainian phrase finds John 3:16 (Ohienko)', ukrPhrase.results.some(r => r[0] === 43 && r[1] === 3 && r[2] === 16), 'not found');
+
 console.log(`\n  RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -158,7 +158,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String modules() { try { return lib.modules(); } catch (Exception e) { return "[]"; } }
         @JavascriptInterface public String chapter(String id, int b, int c) { return lib.chapter(id, b, c); }
         @JavascriptInterface public String verseText(String id, int b, int c, int v) { return lib.verseText(id, b, c, v); }
-        @JavascriptInterface public String search(String id, String q, String scope, boolean whole, int limit) { try { return lib.search(id, q, scope, whole, limit); } catch (Exception e) { return "{\"total\":0,\"results\":[]}"; } }
+        @JavascriptInterface public String search(String id, String q, String scope, boolean whole, int limit, String mode) { try { return lib.search(id, q, scope, whole, limit, mode); } catch (Exception e) { return "{\"total\":0,\"results\":[]}"; } }
         @JavascriptInterface public String comments(String id, int b, int c, int v) { try { return lib.comments(id, b, c, v); } catch (Exception e) { return "[]"; } }
         @JavascriptInterface public String entry(String id, String key) { return lib.entry(id, key); }
         @JavascriptInterface public String entryKeys(String id, String prefix, int limit) { return lib.entryKeys(id, prefix, limit); }

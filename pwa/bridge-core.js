@@ -96,14 +96,14 @@
       if (mode === 'any' || mode === 'all' || mode === 'phrase') {
         var sc = scopeClause();
         if (mode === 'phrase') {
-          var phrase = String(q).toLowerCase().replace(/[\W_]+/g, ' ').trim();
+          var phrase = String(q).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
           if (!phrase) return { total: 0, results: [] };
           var wP = "plain LIKE ? ESCAPE '\\'" + sc.w, aP = ['%' + likeEsc(phrase) + '%'].concat(sc.ar);
           var tP = env.q(d, 'SELECT COUNT(*) FROM verses WHERE ' + wP, aP)[0][0];
           var rP = env.q(d, 'SELECT book,chapter,verse,html FROM verses WHERE ' + wP + ' ORDER BY book,chapter,verse LIMIT ?', aP.concat([lim]));
           return finish(tP, rP);
         }
-        var toks = (String(q).toLowerCase().match(/[a-z0-9']+/g) || []).filter(function (t) { return t.length >= 2; });
+        var toks = (String(q).toLowerCase().match(/[\p{L}\p{N}']+/gu) || []).filter(function (t) { return t.length >= 2; });
         var stems = [];
         toks.forEach(function (t) { var s = stemWord(t); if (stems.indexOf(s) < 0) stems.push(s); });
         if (!stems.length) return { total: 0, results: [] };
