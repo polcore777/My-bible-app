@@ -553,17 +553,19 @@
     S.searchHist = [q, ...S.searchHist.filter(x => x !== q)].slice(0, 12); save();
     const web = !!window.MyBible;
     const one = (id, lim) => B('search', id, q, sc, false, lim, mode) || { total: 0, results: [] };
-
-    if (bible === SEARCH_ALL) {
-      const ids = byType('bible').map(m => m.id).filter(id => CROSS_SKIP.indexOf(id) < 0);
-      const run = () => { lastSearch = { q, scope, mode, bible, all: true, arr: searchAllVersions(ids, one) }; drawResults(lastSearch); };
+    const all = bible === SEARCH_ALL;
+    const ids = all ? byType('bible').map(m => m.id).filter(id => CROSS_SKIP.indexOf(id) < 0) : [bible];
+    const render = () => {
+      lastSearch = all ? { q, scope, mode, bible, all: true, arr: searchAllVersions(ids, one) }
+                       : { q, scope, mode, bible, res: one(bible, 500) };
+      drawResults(lastSearch);
+    };
+    // On the web app, make sure the target version(s) are downloaded + open before searching.
+    if (web && window.MyBible.ensure) {
       const box = $('#sres');
-      if (web && window.MyBible.ensure) { if (box) box.innerHTML = '<p class="muted small">Searching all versions…</p>'; window.MyBible.ensure(ids).then(run, run); }
-      else run();
-      return;
-    }
-    lastSearch = { q, scope, mode, bible, res: one(bible, 500) };
-    drawResults(lastSearch);
+      if (box) box.innerHTML = `<p class="muted small">${all ? 'Searching all versions…' : 'Searching…'}</p>`;
+      window.MyBible.ensure(ids).then(render, render);
+    } else render();
   }
 
   // Cross-version search: run the query against each version, merge by verse reference,

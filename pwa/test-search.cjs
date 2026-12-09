@@ -69,5 +69,11 @@ ok('Ukrainian "Бог" (Ohienko, any) returns results', ukrAny.total > 0, 'total
 const ukrPhrase = S('ohienko', 'так бо Бог полюбив світ', 'all', 'phrase');
 ok('Ukrainian phrase finds John 3:16 (Ohienko)', ukrPhrase.results.some(r => r[0] === 43 && r[1] === 3 && r[2] === 16), 'not found');
 
+// 12. Kulish (new public-domain Ukrainian module) is searchable
+const kul = S('kulish', 'Бог', 'all', 'any');
+ok('Kulish "Бог" (any) returns results', kul.total > 0, 'total=' + kul.total);
+const kulPh = S('kulish', 'Так бо полюбив Бог', 'all', 'phrase');
+ok('Kulish phrase finds John 3:16', kulPh.results.some(r => r[0] === 43 && r[1] === 3 && r[2] === 16), 'not found');
+
 console.log(`\n  RESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
