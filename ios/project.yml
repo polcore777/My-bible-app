@@ -1,0 +1,26 @@
+name: EnglishUkrainianBible
+options:
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  EnglishUkrainianBible:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: web
+        type: folder          # folder reference — preserves modules/ structure in the bundle
+        optional: true        # assembled by CI before the build
+    settings:
+      base:
+        PRODUCT_NAME: EnglishUkrainianBible
+        PRODUCT_BUNDLE_IDENTIFIER: com.ryanjamesconte.englishukrainianbible
+        INFOPLIST_FILE: App/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO

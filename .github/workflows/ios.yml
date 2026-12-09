@@ -1,0 +1,43 @@
+name: Build iOS app
+
+# Manual for now. A simulator build validates that the native shell compiles and bundles
+# the web app. Signing + App Store upload are added once an Apple Developer account exists.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble web bundle
+        run: |
+          set -eu
+          mkdir -p ios/web/modules
+          cp app/src/main/assets/www/app.css app/src/main/assets/www/app.js \
+             app/src/main/assets/www/books.js app/src/main/assets/www/morph.js ios/web/
+          cp pwa/index.html pwa/bridge-core.js pwa/bridge.js pwa/boot.js \
+             pwa/manifest.webmanifest pwa/catalog.json \
+             pwa/sql-wasm.js pwa/sql-wasm.wasm \
+             pwa/icon-192.png pwa/icon-512.png pwa/apple-touch-icon.png ios/web/
+          cp app/src/main/assets/modules/*.db ios/web/modules/
+          echo "web bundle: $(find ios/web -type f | wc -l) files, $(du -sh ios/web | cut -f1)"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: cd ios && xcodegen generate
+
+      - name: Build (simulator, unsigned) to validate
+        run: |
+          cd ios
+          xcodebuild \
+            -project EnglishUkrainianBible.xcodeproj \
+            -scheme EnglishUkrainianBible \
+            -sdk iphonesimulator \
+            -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build

@@ -2,6 +2,10 @@
 (function () {
   'use strict';
 
+  // In the native iOS/Android shell, the app is loaded from a local app:// scheme and all
+  // modules are bundled — so skip the service worker and the background network caching.
+  var NATIVE = location.protocol === 'app:';
+
   // Downloaded + opened before the app shows. Ukrainian-first, plus KJV+ and both Strong's,
   // so the core reading + word-study flow works offline immediately. Everything else is
   // cached in the background afterwards and opens on demand.
@@ -39,7 +43,7 @@
   }
 
   function run() {
-    registerSW();
+    if (!NATIVE) registerSW();
     window.MyBible.init().then(function () {
       // Core set, plus whatever modules the saved settings already reference (returning users).
       var refs = window.MyBible.referencedIds(window.MyBible.savedState());
@@ -60,7 +64,7 @@
       setTimeout(function () { if (boot && boot.parentNode) boot.parentNode.removeChild(boot); }, 900);
       maybeIosHint();
       // Quietly cache the rest of the library for full offline use.
-      if (window.requestIdleCallback) requestIdleCallback(bgCache); else setTimeout(bgCache, 2500);
+      if (!NATIVE) { if (window.requestIdleCallback) requestIdleCallback(bgCache); else setTimeout(bgCache, 2500); }
     }).catch(function (e) {
       setStatus('');
       errEl.innerHTML = 'Couldn\'t finish loading.<br>' +

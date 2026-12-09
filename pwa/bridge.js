@@ -109,6 +109,14 @@ window.MyBible = (function () {
 
   // --------------------------------------------------------------- module load
   function fetchModuleBytes(desc) {
+    // Native shell (app:// scheme): modules are bundled and served locally — read directly,
+    // no Cache Storage (which would needlessly duplicate ~150 MB on device).
+    if (location.protocol === 'app:' || typeof caches === 'undefined') {
+      return fetch(desc.file).then(function (net) {
+        if (!net.ok) throw new Error('fetch ' + desc.file + ' -> ' + net.status);
+        return net.arrayBuffer();
+      }).then(function (buf) { return new Uint8Array(buf); });
+    }
     return caches.open(MOD_CACHE).then(function (cache) {
       return cache.match(desc.file).then(function (resp) {
         if (resp) return resp.arrayBuffer();
