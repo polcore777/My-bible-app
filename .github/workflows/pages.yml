@@ -38,6 +38,7 @@ jobs:
           cp pwa/index.html pwa/bridge-core.js pwa/bridge.js pwa/boot.js pwa/sw.js \
              pwa/manifest.webmanifest pwa/catalog.json \
              pwa/sql-wasm.js pwa/sql-wasm.wasm \
+             pwa/privacy.html pwa/support.html \
              pwa/icon-192.png pwa/icon-512.png pwa/apple-touch-icon.png _site/
           # module databases
           cp app/src/main/assets/modules/*.db _site/modules/
