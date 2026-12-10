@@ -104,6 +104,23 @@ try {
   const lxx = await page.textContent('#content');
   check('Septuagint (non-core) loaded on demand, Greek renders', grk(lxx || ''), 'no Greek after switch');
 
+  // Language toggle: switch UI to Ukrainian, verify chrome + book names localize, then back.
+  await page.evaluate(() => window.App.setLang('uk'));
+  await page.waitForFunction(() => /Читати/.test(document.querySelector('#tabs')?.textContent || ''), { timeout: 8000 }).catch(() => {});
+  const tabsUk = (await page.textContent('#tabs') || '').replace(/\s+/g, ' ').trim();
+  check('UI toggles to Ukrainian (tabs)', /Читати/.test(tabsUk) && /Пошук/.test(tabsUk), `tabs="${tabsUk}"`);
+  await page.evaluate(() => window.App.goTo(43, 3, 1));
+  await page.waitForFunction(() => /Івана/.test(document.querySelector('#refLabel')?.textContent || ''), { timeout: 8000 }).catch(() => {});
+  const refUk = (await page.textContent('#refLabel') || '').trim();
+  check('book names localize to Ukrainian', /Івана/.test(refUk), `ref="${refUk}"`);
+  await page.evaluate(() => { window.App.setTab('search'); });
+  const searchUk = (await page.textContent('#content .page-title') || '').trim();
+  check('search page localizes', searchUk === 'Пошук', `title="${searchUk}"`);
+  await page.evaluate(() => window.App.setLang('en'));
+  await page.waitForFunction(() => /Read/.test(document.querySelector('#tabs')?.textContent || ''), { timeout: 8000 }).catch(() => {});
+  const tabsEn = (await page.textContent('#tabs') || '').replace(/\s+/g, ' ').trim();
+  check('UI toggles back to English', /Read/.test(tabsEn) && /Search/.test(tabsEn), `tabs="${tabsEn}"`);
+
   check('no uncaught JS errors during run', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {
   fail++; console.log('  FAIL harness exception —', e.message);
