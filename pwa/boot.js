@@ -9,7 +9,7 @@
   // Downloaded + opened before the app shows. Ukrainian-first, plus KJV+ and both Strong's,
   // so the core reading + word-study flow works offline immediately. Everything else is
   // cached in the background afterwards and opens on demand.
-  var CORE = ['kjv', 'ohienko', 'ukrstrong', 'strongs'];
+  var CORE = ['kjv', 'ohienko', 'ukrstrong', 'strongs', 'tbesg', 'tbesh'];
 
   var boot = document.getElementById('boot');
   var bar = document.getElementById('bootBar');

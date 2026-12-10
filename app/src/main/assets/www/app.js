@@ -308,8 +308,6 @@
     const k = key.toUpperCase().replace(/^([HG])0*/, '$1');
     const dicts = byType('dictionary').filter(m => m.strongs);
     const order = [S.strongsDict, ...dicts.map(d => d.id).filter(id => id !== S.strongsDict)];
-    let html = '', used = '';
-    for (const id of order) { if (!id) continue; html = B('entry', id, k); if (html) { used = id; break; } }
     const body = document.createElement('div');
     const parsing = morphCode && window.MORPH && window.MORPH[morphCode];
     if (parsing) {
@@ -318,19 +316,26 @@
       p.innerHTML = `<h3>This word here</h3><div class="mod">${esc(parsing)}</div>`;
       body.appendChild(p);
     }
-    // Ukrainian (or other translated) Strong's gloss shown first, when installed
-    if (mod('ukrstrong') && used !== 'ukrstrong') {
-      const u = B('entry', 'ukrstrong', k);
-      if (u) {
-        const card = document.createElement('div');
-        card.className = 'card';
-        card.innerHTML = `<h3>${esc(abbr('ukrstrong'))}</h3>`;
-        card.appendChild(modHtml(u));
-        body.appendChild(card);
-      }
+    let used = '', shownAny = false;
+    const addCard = (id, entryHtml) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `<h3>${esc(abbr(id))}</h3>`;
+      card.appendChild(modHtml(entryHtml));
+      body.appendChild(card);
+      shownAny = true;
+    };
+    // Ukrainian gloss first, when installed
+    if (mod('ukrstrong')) { const u = B('entry', 'ukrstrong', k); if (u) addCard('ukrstrong', u); }
+    // Then every Strong's lexicon the user has, each labelled as its own card
+    for (const id of order) {
+      if (!id || id === 'ukrstrong') continue;
+      const entryHtml = B('entry', id, k);
+      if (!entryHtml) continue;
+      if (!used) used = id;
+      addCard(id, entryHtml);
     }
-    if (html) {
-      body.appendChild(modHtml(html));
+    if (shownAny) {
       const more = document.createElement('div');
       more.className = 'btn-row';
       more.innerHTML = `<button class="btn find">Find ${esc(k)} in the Bible</button>`;

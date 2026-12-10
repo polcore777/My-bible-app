@@ -64,6 +64,7 @@ try {
   const sheetTxt = await page.textContent('#sheets');
   check('Strong\'s sheet shows morphology/English (lemma γάρ)', grk(sheetTxt) || /γάρ|for/i.test(sheetTxt));
   check('Strong\'s sheet shows Ukrainian gloss (Cyrillic)', cyr(sheetTxt), 'no Cyrillic in sheet');
+  check('Strong\'s sheet shows Greek lexicon card', /Greek Lex/.test(sheetTxt), 'no Greek Lex card');
   // close sheet
   await page.evaluate(() => window.onBack && window.onBack());
 
