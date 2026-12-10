@@ -29,6 +29,9 @@ input, select, textarea { font: inherit; color: var(--fg); background: var(--car
 .caret { color: var(--muted); font-size: 14px; }
 .pill { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 14px; max-width: 45vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon { width: 40px; height: 40px; border-radius: 50%; font-weight: 700; }
+.lang { font-weight: 700; font-size: 13px; padding: 6px 10px; flex: 0 0 auto; }
+#top.nav-min { justify-content: flex-end; }
+#top.nav-min #btnRef, #top.nav-min #btnVersion, #top.nav-min #btnText { display: none; }
 
 /* content */
 #content { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 16px 24px; }

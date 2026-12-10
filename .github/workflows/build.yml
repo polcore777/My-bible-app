@@ -52,7 +52,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: My Bible build ${{ github.run_number }}
+          name: English Ukrainian Bible build ${{ github.run_number }}
           files: out/MyBible.apk
           body: |
             Tap **MyBible.apk** below to download and install on your phone.

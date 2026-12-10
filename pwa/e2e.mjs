@@ -121,6 +121,12 @@ try {
   const tabsEn = (await page.textContent('#tabs') || '').replace(/\s+/g, ' ').trim();
   check('UI toggles back to English', /Read/.test(tabsEn) && /Search/.test(tabsEn), `tabs="${tabsEn}"`);
 
+  // Header button: a single tap flips the language from anywhere.
+  await page.click('#btnLang');
+  await page.waitForFunction(() => /Читати/.test(document.querySelector('#tabs')?.textContent || ''), { timeout: 8000 }).catch(() => {});
+  check('header language button toggles', /Читати/.test(await page.textContent('#tabs') || ''), 'button did not switch to Ukrainian');
+  await page.click('#btnLang');
+
   check('no uncaught JS errors during run', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {
   fail++; console.log('  FAIL harness exception —', e.message);

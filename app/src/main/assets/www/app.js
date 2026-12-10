@@ -1,4 +1,4 @@
-/* My Bible — app logic. Talks to the Android side through window.Android (see Bridge.java). */
+/* English Ukrainian Bible (Slovo) — app logic. Talks to the Android side through window.Android (see Bridge.java). */
 (function () {
   'use strict';
 
@@ -118,6 +118,7 @@
     document.documentElement.lang = S.lang;
     Books.setLang(S.lang);
     $$('[data-i18n]').forEach(el => { el.innerHTML = t(el.dataset.i18n); });
+    const bl = $('#btnLang'); if (bl) bl.textContent = S.lang === 'en' ? '🌐 EN' : '🌐 УКР';
   }
   function setLang(l) {
     S.lang = l === 'uk' ? 'uk' : 'en'; save();
@@ -226,11 +227,13 @@
     S.tab = t; save();
     $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
     clearSelection();
-    $('#top').classList.toggle('hidden', !(t === 'read' || t === 'study'));
+    $('#top').classList.remove('hidden');
+    $('#top').classList.toggle('nav-min', !(t === 'read' || t === 'study'));
     content.scrollTop = 0;
     ({ read: renderRead, study: renderStudy, search: renderSearch, notes: renderNotes, more: renderMore })[t]();
   }
   $$('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  $('#btnLang').onclick = () => setLang(S.lang === 'en' ? 'uk' : 'en');
 
   // --------------------------------------------------------------------- read
   let sel = new Set();
@@ -288,7 +291,7 @@
   function goTo(b, c, v) {
     S.b = b; S.c = c || 1; S.v = v || 1; save();
     closeAllSheets();
-    if (S.tab !== 'read') { S.tab = 'read'; $$('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'read')); $('#top').classList.remove('hidden'); }
+    if (S.tab !== 'read') { S.tab = 'read'; $$('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'read')); $('#top').classList.remove('hidden', 'nav-min'); }
     clearSelection();
     renderRead(v || 0);
   }
@@ -756,7 +759,6 @@
   function renderMore() {
     const books = byType('book'), imgs = byType('images');
     content.innerHTML = `<div class="page-title">${t('more')}</div>
-      <div class="seg" id="langSegMore" style="margin:0 2px 14px"><button data-lang="en" class="${S.lang === 'en' ? 'on' : ''}">English</button><button data-lang="uk" class="${S.lang === 'uk' ? 'on' : ''}">Українська</button></div>
       <ul class="list">
         ${books.map(m => `<li><button data-book="${esc(m.id)}"><span class="ti">📘</span><span class="grow">${esc(m.title)}<div class="sub">${t('sub_book')}</div></span><span class="chev">›</span></button></li>`).join('')}
         ${imgs.map(m => `<li><button data-img="${esc(m.id)}"><span class="ti">🗺️</span><span class="grow">${esc(m.title)}<div class="sub">${t('sub_pics')}</div></span><span class="chev">›</span></button></li>`).join('')}
@@ -765,7 +767,6 @@
         <li><button id="mText"><span class="ti">Aa</span><span class="grow">${t('text_display')}</span><span class="chev">›</span></button></li>
         <li><button id="mAbout"><span class="ti">ℹ️</span><span class="grow">${t('about')}</span><span class="chev">›</span></button></li>
       </ul>`;
-    $$('#langSegMore [data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
     $$('[data-book]').forEach(b => b.onclick = () => openBook(b.dataset.book));
     $$('[data-img]').forEach(b => b.onclick = () => openImages(b.dataset.img));
     $('#mPlan').onclick = openPlan;
@@ -880,7 +881,7 @@
   function openAbout() {
     const body = document.createElement('div');
     let ver = ''; try { ver = B('version') || ''; } catch (e) { }
-    body.innerHTML = `<div class="mod"><p><b>My Bible</b> ${esc(ver)}</p>${t('about_body')}
+    body.innerHTML = `<div class="mod"><p><b>English Ukrainian Bible</b> ${esc(ver)}</p>${t('about_body')}
       <p class="small"><b>Built-in texts</b><br>King James Version — public domain. Text from the Open Bibles project; Strong's number placement from the "kjv" JSON project.<br>
       Strong's Hebrew and Greek Dictionaries — James Strong (public domain); digital edition © Open Scriptures, CC-BY-SA.</p>
       <p class="small muted">Locked (password-protected) modules can't be opened by this app.</p></div>`;

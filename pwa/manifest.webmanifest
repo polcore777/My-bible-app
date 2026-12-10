@@ -1,6 +1,6 @@
 {
-  "name": "My Bible",
-  "short_name": "My Bible",
+  "name": "English Ukrainian Bible",
+  "short_name": "Slovo",
   "description": "Personal Bible study — KJV+ with Strong's and morphology, Ukrainian (Ohienko) with Ukrainian Strong's, commentaries and word-study dictionaries. Works offline.",
   "start_url": "index.html",
   "scope": "./",
