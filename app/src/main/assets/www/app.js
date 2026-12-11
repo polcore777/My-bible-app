@@ -566,7 +566,12 @@
     $('#stCmp').onclick = () => showCompare(S.b, S.c, S.v);
     $$('[data-cm]').forEach(b => b.onclick = () => { S.commentary = b.dataset.cm; save(); renderStudy(); });
     $$('[data-dc]').forEach(b => b.onclick = () => { S.dict = b.dataset.dc; save(); renderStudy(); });
-    if (cms.length) drawCommentary();
+    // On web, make sure the selected commentary/dictionary are downloaded + open first.
+    const web = !!window.MyBible;
+    const needMods = [S.commentary, S.dict].filter(Boolean);
+    const drawCm = () => { if (cms.length && $('#cmBody')) drawCommentary(); };
+    if (web && window.MyBible.ensure && needMods.length) window.MyBible.ensure(needMods).then(drawCm, drawCm);
+    else drawCm();
     if (dicts.length) {
       const q = $('#dictQ');
       let tm;

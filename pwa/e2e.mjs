@@ -127,6 +127,13 @@ try {
   check('header language button toggles', /Читати/.test(await page.textContent('#tabs') || ''), 'button did not switch to Ukrainian');
   await page.click('#btnLang');
 
+  // Chafer "Grace" commentary should link at a verse the book expounds (Eph 2:8).
+  await page.evaluate(() => window.App.goTo(49, 2, 8));
+  await page.evaluate(() => { window.App.state().commentary = 'chafer-grace-notes'; window.App.setTab('study'); });
+  await page.waitForFunction(() => /Grace by Chafer/.test(document.querySelector('#cmBody')?.textContent || ''), { timeout: 10000 }).catch(() => {});
+  const cmTxt = (await page.textContent('#cmBody') || '').replace(/\s+/g, ' ').trim();
+  check('Chafer Grace note links at Eph 2:8', /Grace by Chafer/.test(cmTxt), `cmBody="${cmTxt.slice(0, 70)}"`);
+
   check('no uncaught JS errors during run', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {
   fail++; console.log('  FAIL harness exception —', e.message);
